@@ -34,8 +34,10 @@ cleanup() {
 # as_owner FILE: print a file written by the container, reading it as the
 # container's user. Backup files are mode 600 for uid 10001, so on Linux the
 # host user can't read them directly (Docker Desktop on macOS hides this).
+# Mount the file's own folder: $WORK itself is mode 700 for the host user
+# (mktemp -d), so uid 10001 could not pass through it.
 as_owner() {
-  docker run --rm --entrypoint cat -v "$WORK:/w:ro" "$IMAGE" "/w/${1#"$WORK"/}" 2>&1
+  docker run --rm --entrypoint cat -v "$(dirname "$1"):/d:ro" "$IMAGE" "/d/$(basename "$1")" 2>&1
 }
 trap cleanup EXIT
 

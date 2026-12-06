@@ -25,7 +25,17 @@ cleanup() {
   docker rm -f "$SERVER" "$LOOP" "$BLOCKED" >/dev/null 2>&1
   docker volume rm "$DATA" >/dev/null 2>&1
   docker network rm "$NET" >/dev/null 2>&1
+  # Backups are private to the container's user (uid 10001). On Linux the host
+  # user can't delete them, so empty the work folder from a root container first.
+  docker run --rm --user 0 --entrypoint sh -v "$WORK:/w" "$IMAGE" -c 'rm -rf /w/* /w/.[!.]*' >/dev/null 2>&1
   rm -rf "$WORK"
+}
+
+# as_owner FILE: print a file written by the container, reading it as the
+# container's user. Backup files are mode 600 for uid 10001, so on Linux the
+# host user can't read them directly (Docker Desktop on macOS hides this).
+as_owner() {
+  docker run --rm --entrypoint cat -v "$WORK:/w:ro" "$IMAGE" "/w/${1#"$WORK"/}" 2>&1
 }
 trap cleanup EXIT
 
@@ -211,8 +221,8 @@ expect_in "loop backs up before its first sync" "backup written:" "$loop_out"
 backups=$(printf '%s\n' "$loop_out" | grep -c "backup written:" || true)
 expect_eq "loop backs up once per interval, not every cycle" 1 "$backups"
 first=$(ls "$WORK/backups" | head -1)
-expect_in "the backup holds the Fastmail calendar" "SUMMARY:Fastmail wins" "$(cat "$WORK/backups/$first/work-fastmail.ics" 2>&1)"
-expect_in "the backup holds the iCloud calendar" "SUMMARY:Fastmail wins" "$(cat "$WORK/backups/$first/work-icloud.ics" 2>&1)"
+expect_in "the backup holds the Fastmail calendar" "SUMMARY:Fastmail wins" "$(as_owner "$WORK/backups/$first/work-fastmail.ics")"
+expect_in "the backup holds the iCloud calendar" "SUMMARY:Fastmail wins" "$(as_owner "$WORK/backups/$first/work-icloud.ics")"
 expect_in "successful syncs ping the monitoring URL" "/hc/it-check" "$(docker logs "$SERVER" 2>&1)"
 if docker exec "$LOOP" /app/healthcheck.sh >/dev/null 2>&1; then ok "healthcheck passes while syncs succeed"; else bad "healthcheck passes while syncs succeed" "$(docker exec "$LOOP" /app/healthcheck.sh 2>&1)"; fi
 if [ -f "$WORK/logs/sync.log.1" ]; then ok "sync.log rotates past LOG_MAX_BYTES"; else bad "sync.log rotates past LOG_MAX_BYTES" "$(ls -l "$WORK/logs")"; fi

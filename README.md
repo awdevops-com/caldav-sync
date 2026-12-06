@@ -130,6 +130,10 @@ backups/20270102T030405Z/work-icloud.ics
 - **Restore:** import the `.ics` file in the Calendar app (File → Import) or in
   Fastmail (Calendar settings → Import). Importing adds the events from the
   backup; it doesn't delete events added since.
+- **Backups are private** to the container's user (uid 10001): folders are `700`
+  and files `600`. On macOS, Docker Desktop shows them as yours, so you can open
+  them directly. On Linux, copy one out with sudo first, e.g.
+  `sudo cp -r backups/<time> ~/restore && sudo chown -R "$USER" ~/restore`.
 - **Back up now:** `docker compose run --rm sync backup`.
 - **Settings** in `config/config.yaml`: `backup.enabled`, `backup.interval_hours`,
   and `backup.keep` (how many backups to keep; default 14).

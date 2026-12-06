@@ -1,0 +1,46 @@
+# Sync settings. Safe to commit: usernames and passwords live in
+# config/credentials.yaml, not here.
+
+# The CalDAV server for each account. Leave these as they are unless a provider
+# moves its server.
+accounts:
+  fastmail:
+    url: https://caldav.fastmail.com/
+  icloud:
+    url: https://caldav.icloud.com/
+
+# One entry per pair of calendars to keep in sync. Each ID comes from:
+#   docker compose run --rm sync list-calendars fastmail
+#   docker compose run --rm sync list-calendars icloud
+# (the ID is the last column of the output). The name is only a label.
+calendars:
+  - name: work
+    fastmail: REPLACE-fastmail-id
+    icloud: REPLACE-icloud-id
+  # - name: home
+  #   fastmail: REPLACE-fastmail-id
+  #   icloud: REPLACE-icloud-id
+
+# The name is vdirsyncer's key for the pair's sync state. Renaming a pair makes
+# the next sync treat it as new and compare both calendars from scratch.
+
+sync:
+  # When the same event is edited on both sides between syncs, which side wins:
+  # fastmail or icloud.
+  conflict_resolution: fastmail
+  # Also sync each calendar's name and colour (the winner above sets them).
+  # Set to false to leave calendar names and colours alone on both sides.
+  metadata: true
+
+# Backups of every paired calendar, on both accounts, written to backups/
+# before a sync. Restore by importing the .ics files (README, Backups).
+backup:
+  enabled: true
+  interval_hours: 24   # at most one backup per this many hours
+  keep: 14             # number of backups to keep; older ones are deleted
+
+# Optional alerts (README, Monitoring). After each successful sync the container
+# pings this URL, and <url>/fail after a failed one. Anyone who has the URL can
+# send pings, so keep this file private if it holds one.
+monitoring:
+  ping_url:            # e.g. 'https://hc-ping.com/your-check-uuid'

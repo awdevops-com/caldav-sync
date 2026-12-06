@@ -1,0 +1,11 @@
+# Credentials: never commit these (any credentials file, whatever its extension)
+config/credentials.*
+.env
+
+# Calendar backups hold your events
+backups/
+
+# Local sync state, if you bind-mount it instead of using the named volume
+data/
+logs/
+__pycache__/

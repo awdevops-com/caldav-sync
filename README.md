@@ -1,0 +1,271 @@
+# caldav-sync
+
+Keeps named calendars in a Fastmail account two-way in sync with named
+calendars in an iCloud account, using [vdirsyncer](https://github.com/pimutils/vdirsyncer)
+in a Docker container. It backs up every synced calendar before syncing, and
+can alert you when the sync stops working.
+
+## How it's set up
+
+- **`config/credentials.yaml`**: the usernames and app passwords for both
+  accounts. This is the only file with credentials in it. It's gitignored, so
+  it is never committed.
+- **`config/config.yaml`**: the server URLs, the calendar pairs, and the sync,
+  backup and monitoring options. It has no credentials. If you add a monitoring
+  URL, keep the file out of public repositories (see [Monitoring](#monitoring)).
+- Fastmail and iCloud each issue **app-specific passwords** for CalDAV. They
+  don't expire on a timer, so nothing needs re-authorising. They're revoked
+  only when you revoke them, or (for iCloud) when your Apple ID password changes.
+- Server URLs must use `https://`, so the passwords are never sent unencrypted.
+- The container turns the two YAML files into vdirsyncer's format when it starts.
+  That file contains the passwords, so it's written to the container's temporary
+  memory (`/tmp`), never to the host, and disappears when the container stops.
+- The container runs as an unprivileged user with a read-only root filesystem,
+  no Linux capabilities, and `no-new-privileges`. The base image and every
+  Python package are pinned, so a rebuild installs exactly the same software.
+
+## Setup
+
+1. **Create the app passwords**
+   - Fastmail: Settings → Privacy & Security → Integrations → *New app password*, with CalDAV access.
+   - iCloud: appleid.apple.com → Sign-In and Security → App-Specific Passwords.
+     (Menu labels move occasionally, so search the provider's help if they've changed.)
+
+2. **Create `config/credentials.yaml`** with your usernames and app passwords:
+   ```sh
+   cat > config/credentials.yaml <<'EOF'
+   fastmail:
+     username: you@fastmail.com
+     app_password: 'fastmail-app-password-here'
+   icloud:
+     username: you@icloud.com
+     app_password: 'icloud-app-password-here'
+   EOF
+   chmod 600 config/credentials.yaml
+   ```
+   Put each password in single quotes, as above. Without quotes, YAML can read
+   a password made only of digits as a number and reject it. Create the file
+   yourself: Docker creates the `logs/` and `backups/` folders on first start,
+   but it doesn't create this file.
+
+   On Linux, the container user (uid 10001) can't read a `600` file you own.
+   Either run `sudo chown 10001 config/credentials.yaml` and keep `600`, or use
+   `chmod 644`. On macOS with Docker Desktop, `600` works as shown.
+
+3. **Build the image:**
+   ```sh
+   docker compose build
+   ```
+
+4. **Find the calendar IDs.** Run the lister once for each account:
+   ```sh
+   docker compose run --rm sync list-calendars fastmail
+   docker compose run --rm sync list-calendars icloud
+   ```
+   Each line shows `NAME`, `COMPONENTS` and `ID`. vdirsyncer pairs calendars
+   by ID, not by name, so copy the IDs from the two outputs. A calendar only
+   appears if it exists on that account, so create any missing iCloud calendars
+   in the Calendar app first. The lister works even before the IDs are filled in.
+
+5. **Map the calendars** in `config/config.yaml`. Add one entry for each pair:
+   ```yaml
+   calendars:
+     - name: work
+       fastmail: 'the Fastmail ID for Work'
+       icloud: 'the iCloud ID for Work'
+     - name: home
+       fastmail: 'the Fastmail ID for Home'
+       icloud: 'the iCloud ID for Home'
+   ```
+   The name is a label made of letters, digits, `-` and `_`. Each name, and each
+   calendar ID, can appear only once. Quote the IDs.
+
+   **Pick the names carefully:** vdirsyncer uses the name to remember a pair's
+   sync state. Renaming a pair later makes the next sync treat it as a new pair
+   and compare both calendars from scratch.
+
+6. **Optional: set up alerts** (see [Monitoring](#monitoring)).
+
+7. **Start it:**
+   ```sh
+   docker compose up -d
+   docker compose logs -f sync
+   ```
+   The first run does a full sync, so expect it to take a while on a large calendar.
+
+## Making Fastmail the source for the first sync
+
+A normal first sync merges both calendars. To make Fastmail the source of truth,
+empty the iCloud calendar first, then run the sync. The calendar keeps its ID.
+
+1. **Back up both sides**: `docker compose run --rm sync backup` (see [Backups](#backups)).
+2. **Dry run** to see how many events would be deleted:
+   ```sh
+   docker compose run --rm sync clear-calendar icloud <iCloud ID>
+   ```
+3. **Delete them**, by adding `--yes` to the same command. This cannot be undone.
+4. **Start the sync**: `docker compose up -d`. The first run copies Fastmail's events to iCloud.
+
+`clear-calendar` protects you in two ways:
+
+- **It refuses once a sync has run.** vdirsyncer remembers what it synced last
+  time, so deleting events on one side after a sync would also delete them from
+  the other side at the next sync. To start over, run `docker compose down -v`
+  first (this forgets the sync state) and then clear. If you really want the
+  deletes to propagate, add `--force`.
+- **It refuses Fastmail calendars** unless you add `--allow-fastmail`, because
+  Fastmail is the source of truth.
+
+## Backups
+
+Before a sync, the container backs up every paired calendar on both accounts to
+`backups/`, at most once every `backup.interval_hours` (default 24). Each backup
+is a folder named by its UTC time, holding one file per calendar:
+
+```
+backups/20270102T030405Z/work-fastmail.ics
+backups/20270102T030405Z/work-icloud.ics
+```
+
+- **Restore:** import the `.ics` file in the Calendar app (File → Import) or in
+  Fastmail (Calendar settings → Import). Importing adds the events from the
+  backup; it doesn't delete events added since.
+- **Back up now:** `docker compose run --rm sync backup`.
+- **Settings** in `config/config.yaml`: `backup.enabled`, `backup.interval_hours`,
+  and `backup.keep` (how many backups to keep; default 14).
+- **A failed backup blocks the sync.** When a backup is due and fails, that
+  cycle's sync is skipped, logged as `sync skipped: the backup failed`, and
+  reported to your monitor if you set one up. Both are retried at the next
+  interval, so no sync runs without a recent backup. If you turn backups off
+  (`backup.enabled: false`), syncs never wait for one.
+- A backup folder is only created once every calendar was saved, so any folder
+  you see is complete.
+- The backups hold your events and are gitignored. On Linux, if the container
+  can't write to `backups/`, run `sudo chown -R 10001 backups`.
+
+## Monitoring
+
+**Health status.** `docker compose ps` shows the container as `healthy` while
+syncs succeed, and `unhealthy` once no sync has succeeded for two sync intervals
+plus ten minutes. The first hour is allowed for the first sync.
+
+**Alerts.** A failing sync only shows in the logs, so you may not notice it. To be
+alerted, create a check at [healthchecks.io](https://healthchecks.io) (or a
+compatible service) with a period matching your sync interval, then set its ping
+URL in `config/config.yaml`:
+
+```yaml
+monitoring:
+  ping_url: 'https://hc-ping.com/your-check-uuid'
+```
+
+After each successful sync the container pings that URL. After a failed or
+skipped one it pings `<url>/fail` with the error. The service alerts you on a
+failure, or when the pings stop. Anyone who has the URL can send pings that hide
+a real failure, so don't commit `config.yaml` to a public repository once it
+holds one. A ping that fails is logged as a warning and never stops the sync.
+
+## Troubleshooting
+
+The container checks its settings when it starts and reports any problem in its
+logs. Nothing is checked before `docker compose up`.
+
+- **Logs:** `docker compose logs sync`, or the file `logs/sync.log`. The log file
+  is kept in the project folder, so it survives container rebuilds.
+- **Status:** `docker compose ps`. A container that keeps restarting has a
+  configuration problem. Its exit code 78 means a configuration error.
+- **`CONFIGURATION ERROR` with a `fix:` line:** the message says what's wrong and
+  what to do. For example, `credentials.yaml` is missing, a password is empty or
+  a number, a URL uses `http://`, a calendar is paired twice, or `config.yaml`
+  still has `REPLACE-` placeholders. After fixing it, run `docker compose restart sync`.
+- **`sync skipped: the backup failed`:** the line before it says why. Usually
+  the container can't write to `backups/` (on Linux: `sudo chown -R 10001 backups`),
+  or a provider can't be reached.
+- **`sync failed`:** the provider rejected the login or can't be reached. Check
+  the username and app password in `credentials.yaml`, and check that the
+  provider is up. The sync retries automatically every `SYNC_INTERVAL_SECONDS`.
+
+Docker's restart policy backs off between restarts, so a fix may take up to a
+few minutes to take effect. `docker compose restart sync` applies it at once.
+
+## Day-to-day
+
+- Sync interval: `SYNC_INTERVAL_SECONDS` (default 900 s). Set it in a `.env`
+  file next to `docker-compose.yml`, which is gitignored, or in your shell.
+- Force a sync now: `docker compose restart sync`.
+- Logs don't grow without limit: `logs/sync.log` rotates at 5 MB, keeping three
+  old files (`sync.log.1` to `sync.log.3`), and Docker keeps at most 30 MB of its own.
+- Sync state lives in the `caldav-data` volume. Deleting it (`docker compose down -v`)
+  makes the next run treat both sides as new, so do that only deliberately.
+
+## Changing settings
+
+- **Add or change a calendar pair, the conflict rule, or the backup or monitoring options:**
+  edit `config/config.yaml`, then run `docker compose restart sync`.
+- **Stop syncing calendar names and colours:** set `sync.metadata: false`. By
+  default each pair's name and colour are synced too, so the winning side (see
+  Conflicts below) sets them on the other.
+- **Rotate a password:** edit `config/credentials.yaml`, then run
+  `docker compose restart sync`. Then revoke the old app password at the provider.
+
+## Updating the software
+
+Everything installed in the image is pinned, so updates are deliberate:
+
+- **Python packages:** edit the versions in `requirements.in`, then regenerate the
+  hash-locked `requirements.txt`:
+  ```sh
+  docker run --rm -v "$PWD:/w" -w /w python:3.12-slim sh -c \
+    'pip install -q pip-tools && pip-compile -q --generate-hashes --strip-extras --no-header --output-file=requirements.txt requirements.in'
+  ```
+- **Base image:** run `docker pull python:3.12-slim`, then copy the new digest from
+  `docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}'`
+  into the `FROM` line of the `Dockerfile`.
+
+Then run both test suites and `docker compose up -d --build`.
+
+## Running the tests
+
+There are two suites. Run both before you change the code or the settings. Both
+also run on every push, through GitHub Actions (`.github/workflows/tests.yml`).
+
+- **Unit tests** (a minute; nothing to install on your computer):
+  ```sh
+  docker compose build
+  docker compose run --rm unit-tests
+  ```
+  Or without Docker, with Python 3.9+ and PyYAML: `python3 -m unittest discover -s tests/unit -v`.
+
+  They cover the YAML validation and the generated sync config; the calendar
+  lister, `clear-calendar` (including the cases that could delete the wrong
+  things, and its two guards), backups and monitoring pings against a fake
+  CalDAV server; and the project files (names agree across the code, README and
+  compose file, everything is pinned, and the container is hardened).
+
+- **Integration tests** (needs Docker running; a few minutes):
+  ```sh
+  tests/integration/run.sh
+  ```
+  They build the real image and run it against a local CalDAV server (Radicale)
+  inside Docker. They check the startup failures, the lister, two-way sync
+  (adds, edits, deletes, and the Fastmail-wins conflict rule), `clear-calendar`
+  and its guards, backups, monitoring pings, the healthcheck, the continuous
+  loop, and the container's user and read-only root filesystem. No real account
+  is contacted, and the test server, network and volume are removed afterwards.
+
+## Things to know
+
+- **Two-way sync with deletes.** Deleting an event on either side deletes it on
+  the other at the next sync. If a sync fails, nothing is lost, but a deletion
+  that did succeed will propagate. The first sync is the riskiest: check the
+  calendars afterwards. The backups are your undo.
+- **Conflicts.** If an event is edited on both sides between syncs, Fastmail
+  wins (`sync.conflict_resolution: fastmail`). Set it to `icloud` if you'd
+  rather iCloud win.
+- **Only events are synced.** iCloud Reminders are excluded.
+- **Tested against a local CalDAV server, not your accounts.** The image
+  builds, the lister finds calendars and rejects a wrong password, two-way sync
+  copies events in both directions, backups are written, and a failing password
+  is logged and retried. It has not been run against real Fastmail or iCloud
+  accounts yet, so check the first `list-calendars` output against what you see
+  in each app.

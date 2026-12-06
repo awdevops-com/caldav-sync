@@ -1,0 +1,48 @@
+name: caldav-sync
+
+# Start with:  docker compose up -d
+# Docker creates ./logs and ./backups on first run if they don't exist.
+
+services:
+  sync:
+    build: .
+    image: caldav-sync:local
+    restart: unless-stopped
+    init: true                      # forwards SIGTERM so `docker stop` is clean
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SYNC_INTERVAL_SECONDS: "${SYNC_INTERVAL_SECONDS:-900}"  # seconds; default 15 minutes
+    volumes:
+      - ./config:/config:ro         # config.yaml (settings) and credentials.yaml (usernames, app passwords)
+      - ./logs:/logs                # sync.log, written by the container
+      - ./backups:/backups          # calendar backups (.ics), written by the container
+      - caldav-data:/data           # sync status/state, survives rebuilds
+    logging:                        # cap Docker's own copy of the log
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Unit tests, run inside the image so nothing needs installing on the host:
+  #   docker compose run --rm unit-tests
+  # Not started by `docker compose up` (it is in the "test" profile).
+  unit-tests:
+    profiles: ["test"]
+    build: .
+    image: caldav-sync:local
+    entrypoint: ["python3", "-m", "unittest", "discover", "-s", "tests/unit"]
+    working_dir: /src
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - .:/src:ro
+    network_mode: none              # the tests only talk to a fake server on localhost
+
+volumes:
+  caldav-data:

@@ -37,6 +37,30 @@ class ListCalendarsTests(CalDAVTestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("Work\tVEVENT\twork", out.splitlines())
 
+    def test_falls_back_to_well_known_when_the_root_is_not_found(self):
+        # Fastmail answers 404 at "/" and redirects /.well-known/caldav.
+        self.server.root_not_found = True
+        code, out, err = self.lister()
+        self.assertEqual(code, 0, err)
+        self.assertIn("Work\tVEVENT\twork", out.splitlines())
+
+    def test_wrong_password_is_reported_without_trying_well_known(self):
+        self.server.root_not_found = False
+        self.write_credentials(password="wrong")
+        code, _, err = self.lister()
+        self.assertEqual(code, 1)
+        self.assertIn("Check the username and app password", err)
+        self.assertNotIn("well-known", err)
+
+    def test_both_addresses_failing_names_both(self):
+        self.write_config(url=self.server.base_url + "nowhere/")
+        self.server.root_not_found = True
+        self.server.nodes.pop("/r/")  # well-known now leads nowhere either
+        code, _, err = self.lister()
+        self.assertEqual(code, 1)
+        self.assertIn("HTTP 404", err)
+        self.assertIn("/.well-known/caldav did not work either", err)
+
     def test_wrong_password_gives_an_auth_message(self):
         self.write_credentials(password="wrong")
         code, _, err = self.lister()

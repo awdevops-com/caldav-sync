@@ -70,6 +70,12 @@ class ClearCalendarTests(CalDAVTestCase):
         self.assertIn("clear-calendar", err)
         self.assertEqual(self.server.deleted, [])
 
+    def test_clears_a_calendar_on_a_server_that_needs_well_known(self):
+        self.server.root_not_found = True
+        code, out, err = self.clear(extra=["--yes"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("Deleted 2 of 2.", out)
+
     def test_fastmail_is_refused_without_allow_fastmail(self):
         code, _, err = self.clear(account="fastmail", extra=["--yes"])
         self.assertEqual(code, 1)

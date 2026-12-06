@@ -27,8 +27,16 @@ PROPFIND_BODY = (
 )
 
 
+WELL_KNOWN = "/.well-known/caldav"
+
+
 class DavError(Exception):
-    """A CalDAV request failed. The message says what to check."""
+    """A CalDAV request failed. The message says what to check. `status` is the
+    HTTP status code, or None when the request got no HTTP answer."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 class KeepMethodOnRedirect(urllib.request.HTTPRedirectHandler):
@@ -55,8 +63,8 @@ def dav_request(url, auth, method, body, depth):
             return ET.fromstring(resp.read()), resp.geturl()
     except urllib.error.HTTPError as err:
         if err.code in (401, 403):
-            raise DavError(f"{url}: HTTP {err.code}. Check the username and app password.")
-        raise DavError(f"{url}: HTTP {err.code}. Check the URL or calendar ID.")
+            raise DavError(f"{url}: HTTP {err.code}. Check the username and app password.", err.code)
+        raise DavError(f"{url}: HTTP {err.code}. Check the URL or calendar ID.", err.code)
     except urllib.error.URLError as err:
         raise DavError(f"Cannot reach {url}: {err.reason}. Check the server URL and your network.")
     except ET.ParseError as err:
@@ -78,13 +86,32 @@ def auth_header(username, password):
     return "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()
 
 
+def find_principal(server, auth):
+    """Return the URL of the user's principal.
+
+    Asks the configured URL first. Some servers, Fastmail among them, don't
+    answer CalDAV at their root, so then fall back to the standard discovery
+    address /.well-known/caldav (RFC 6764), as vdirsyncer itself does."""
+    try:
+        root, url = propfind(server, auth, "<d:current-user-principal/>", "0")
+        return urllib.parse.urljoin(url, find_href(root, DAV + "current-user-principal", "a principal"))
+    except DavError as first:
+        if first.status in (401, 403):
+            raise  # a wrong password stays wrong at any address
+        well_known = urllib.parse.urljoin(server, WELL_KNOWN)
+        try:
+            root, url = propfind(well_known, auth, "<d:current-user-principal/>", "0")
+            return urllib.parse.urljoin(url, find_href(root, DAV + "current-user-principal", "a principal"))
+        except DavError as second:
+            if second.status in (401, 403):
+                raise
+            raise DavError(f"{first} {WELL_KNOWN} did not work either ({second}).", first.status)
+
+
 def find_calendar_home(server, auth):
     """Return the URL of the account's calendar home (the folder holding calendars)."""
     # Find the user's principal, then the calendar home beneath it.
-    root, url = propfind(server, auth, "<d:current-user-principal/>", "0")
-    principal = urllib.parse.urljoin(
-        url, find_href(root, DAV + "current-user-principal", "a principal")
-    )
+    principal = find_principal(server, auth)
     root, url = propfind(principal, auth, "<c:calendar-home-set/>", "0")
     return urllib.parse.urljoin(
         url, find_href(root, CALDAV + "calendar-home-set", "a calendar home")

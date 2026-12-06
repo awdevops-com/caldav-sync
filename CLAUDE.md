@@ -35,6 +35,7 @@ Run both suites after any change; CI (`.github/workflows/tests.yml`) runs them o
 
 - Unit (fast, fake CalDAV server in `tests/unit/support.py`): `docker compose run --rm unit-tests`, or on the host `python3 -m unittest discover -s tests/unit` (needs PyYAML; host Python is 3.9, so avoid newer syntax in tests).
 - Integration (Docker, Radicale, a few minutes): `tests/integration/run.sh`. Must leave no containers, networks or volumes behind.
+- Tests must never read the user's `config/config.yaml` or `config/credentials.yaml`: those hold real pairs and passwords and change as the user sets up. Tests write their own settings (`write_config` in `support.py`, `test_config` in `run.sh`).
 - `tests/unit/test_project_config.py` checks that names agree across code, README, compose and Dockerfile. When you add a script, setting or command, update it and the README together.
 - Add a test with every behaviour change. For guards, check the test fails when the guard is removed.
 
@@ -42,6 +43,7 @@ Run both suites after any change; CI (`.github/workflows/tests.yml`) runs them o
 
 - **Linux file ownership only shows in CI.** Docker Desktop on macOS maps bind-mount ownership to the host user, so permission bugs pass locally. Container-written files belong to uid 10001 on Linux. In tests, mount the exact subfolder a container needs, never a private parent (`mktemp -d` is mode 700). Reproduce locally with `setpriv --reuid 10001` inside a container before pushing.
 - vdirsyncer reads config values with `json.loads`, so render them with `json.dumps`. `collections` must stay on one line.
+- **Fastmail answers 404 at its server root.** CalDAV discovery must fall back to `/.well-known/caldav` (RFC 6764), as vdirsyncer does; `find_principal` in `list_calendars.py` does this. iCloud and the test servers answer at the root, so only a real Fastmail account shows the problem.
 - vdirsyncer pairs calendars by URL ID, not display name. A pair's `name` keys its sync state: renaming it resyncs from scratch.
 - Debian already has a user called `sync`; the container user is `caldav`.
 - YAML reads all-digit passwords as numbers; settings reject them with a quoting hint.

@@ -112,6 +112,12 @@ class BackupRunTests(CalDAVTestCase):
         run_backup([], now=NOW + datetime.timedelta(hours=1))
         self.assertTrue(os.path.exists(notes))
 
+    def test_backs_up_from_a_server_that_needs_well_known(self):
+        self.server.root_not_found = True
+        code, out, err = run_backup([])
+        self.assertEqual(code, 0, err)
+        self.assertIn("4 events in 2 calendar files", out)
+
     def test_a_failed_backup_leaves_no_folder_and_exits_1(self):
         self.server.report_fails = True
         code, _, err = run_backup([])

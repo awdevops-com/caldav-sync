@@ -69,6 +69,9 @@ class FakeCalDAV:
         self.forbidden = set()
         self.deleted = []
         self.pings = []           # (path, body) of every POST
+        # Like Fastmail: no CalDAV answer at "/" (404); /.well-known/caldav
+        # redirects to where the principal can be found.
+        self.root_not_found = False
         self.report_fails = False  # REPORT answers 500, to test failed backups
         self.base_url = None
         self._server = None
@@ -137,6 +140,11 @@ class FakeCalDAV:
                 path = self.path.split("?")[0]
                 if path == "/" and fake.redirect_root:
                     return self._reply(301, headers={"Location": "/r/"})
+                if fake.root_not_found:
+                    if path == "/":
+                        return self._reply(404)
+                    if path == "/.well-known/caldav":
+                        return self._reply(301, headers={"Location": "/r/"})
                 if path not in fake.nodes:
                     return self._reply(404)
                 paths = [path]

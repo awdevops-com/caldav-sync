@@ -102,14 +102,32 @@ docker logs "$SERVER" 2>&1 | grep -q "Radicale server ready" \
 echo "Preparing test config, credentials and calendars"
 mkdir -p "$WORK/config" "$WORK/logs" "$WORK/backups"
 chmod 777 "$WORK/logs" "$WORK/backups"   # the container's user (uid 10001) writes here
-# The real config.yaml, with only the server URLs, the calendar pair and the
-# monitoring URL (pings land in the test server's log) changed.
-sed -e 's#url: https://caldav.fastmail.com/#url: http://radicale:5232/#' \
-    -e 's#url: https://caldav.icloud.com/#url: http://radicale:5232/#' \
-    -e 's#REPLACE-fastmail-id#work#' \
-    -e 's#REPLACE-icloud-id#work#' \
-    -e "s#^  ping_url:.*#  ping_url: 'http://radicale:5232/hc/it-check'#" \
-    "$ROOT/config/config.yaml" > "$WORK/config/config.yaml"
+# test_config FASTMAIL_ID ICLOUD_ID: a complete config.yaml for the test server.
+# It is written here, not copied from config/config.yaml, so the tests never
+# depend on your own calendar pairs or settings. Pings land in the server's log.
+test_config() {
+  cat <<CONFIG
+accounts:
+  fastmail:
+    url: http://radicale:5232/
+  icloud:
+    url: http://radicale:5232/
+calendars:
+  - name: work
+    fastmail: '$1'
+    icloud: '$2'
+sync:
+  conflict_resolution: fastmail
+  metadata: true
+backup:
+  enabled: true
+  interval_hours: 24
+  keep: 14
+monitoring:
+  ping_url: 'http://radicale:5232/hc/it-check'
+CONFIG
+}
+test_config work work > "$WORK/config/config.yaml"
 cat > "$WORK/config/credentials.yaml" <<'CREDS'
 fastmail:
   username: fm@example.com
@@ -123,7 +141,6 @@ step "create Fastmail 'work' calendar" client mkcal fm fmpass work
 step "create iCloud 'work' calendar"   client mkcal ic icpass work
 step "seed: Fastmail-only event"       client put fm fmpass work uid-a "Fastmail only A"
 step "seed: iCloud-only event"         client put ic icpass work uid-b "iCloud only B"
-expect_in "test config has the monitoring URL" "ping_url: 'http://radicale:5232/hc/it-check'" "$(cat "$WORK/config/config.yaml")"
 
 echo "Startup checks"
 mkdir -p "$WORK/nocreds"
@@ -134,7 +151,7 @@ expect_in "missing credentials: message says the file is missing" "credentials f
 expect_in "startup error is also written to logs/sync.log" "CONFIGURATION ERROR" "$(cat "$WORK/logs/sync.log")"
 
 mkdir -p "$WORK/badconfig"
-cp "$ROOT/config/config.yaml" "$WORK/badconfig/config.yaml"   # still has REPLACE placeholders
+test_config REPLACE-fastmail-id REPLACE-icloud-id > "$WORK/badconfig/config.yaml"
 cp "$WORK/config/credentials.yaml" "$WORK/badconfig/credentials.yaml"
 app "$WORK/badconfig"
 expect_eq "placeholder config stops the container with exit 78" 78 "$APP_RC"

@@ -282,9 +282,34 @@ also run on every push, through GitHub Actions (`.github/workflows/tests.yml`).
   wins (`sync.conflict_resolution: fastmail`). Set it to `icloud` if you'd
   rather iCloud win.
 - **Only events are synced.** iCloud Reminders are excluded.
-- **Tested against a local CalDAV server, not your accounts.** The image
-  builds, the lister finds calendars and rejects a wrong password, two-way sync
-  copies events in both directions, backups are written, and a failing password
-  is logged and retried. It has not been run against real Fastmail or iCloud
-  accounts yet, so check the first `list-calendars` output against what you see
-  in each app.
+- **Tested against real accounts and a local test server.** The automated
+  tests run against a local CalDAV server (see
+  [Running the tests](#running-the-tests)). The service has also been run against
+  real Fastmail and iCloud accounts, which is how the Fastmail and iCloud
+  quirks in [Troubleshooting](#troubleshooting) were found. Providers change
+  their servers, so after any setup change check the first `list-calendars`
+  output and the first sync against what you see in each app.
+
+## Credits
+
+The syncing itself is done by [vdirsyncer](https://github.com/pimutils/vdirsyncer)
+([documentation](https://vdirsyncer.pimutils.org/)), by Markus Unterwaditzer
+and contributors, part of the [pimutils](https://github.com/pimutils) project.
+It compares both calendars against its saved sync state and copies, updates or
+deletes events in each direction.
+
+This project wraps it for Fastmail and iCloud. It adds:
+
+- the hardened Docker container and the sync loop;
+- the YAML settings, which the container converts to vdirsyncer's own format;
+- `list-calendars`, `clear-calendar` and the backups;
+- the healthcheck and the monitoring pings;
+- the test suites.
+
+vdirsyncer is distributed under the
+[BSD 3-clause licence](https://github.com/pimutils/vdirsyncer/blob/main/LICENSE).
+The image installs version 0.20.0 from PyPI, unmodified, and its licence file
+is included with the installed package. Problems with the syncing itself belong
+in [vdirsyncer's issue tracker](https://github.com/pimutils/vdirsyncer/issues).
+Problems with the container, the settings or the extra commands belong in this
+repository.

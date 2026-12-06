@@ -7,6 +7,9 @@ calendars in an iCloud account, using [vdirsyncer](https://github.com/pimutils/v
 in a Docker container. It backs up every synced calendar before syncing, and
 can alert you when the sync stops working.
 
+Not affiliated with or endorsed by Fastmail or Apple. Fastmail and iCloud are
+trademarks of their respective owners.
+
 ## How it's set up
 
 - **`config/credentials.yaml`**: the usernames and app passwords for both
@@ -315,3 +318,7 @@ is included with the installed package. Problems with the syncing itself belong
 in [vdirsyncer's issue tracker](https://github.com/pimutils/vdirsyncer/issues).
 Problems with the container, the settings or the extra commands belong in this
 repository.
+
+## Licence
+
+BSD 3-clause, the same licence as vdirsyncer. See [LICENSE](LICENSE).

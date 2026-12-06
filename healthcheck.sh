@@ -4,7 +4,11 @@
 # sync that keeps failing shows as "unhealthy" in `docker compose ps`.
 # The sync loop writes the time of the last successful sync to $STAMP.
 STAMP="${HEALTH_STAMP_FILE:-/tmp/last-sync-ok}"
-INTERVAL="${SYNC_INTERVAL_SECONDS:-900}"
+# The sync loop saves sync.interval_seconds from config.yaml here at startup.
+INTERVAL=$(cat "${SYNC_INTERVAL_FILE:-/tmp/sync-interval}" 2>/dev/null)
+case "$INTERVAL" in
+  ''|*[!0-9]*) INTERVAL=900 ;;  # not written yet: assume the default
+esac
 LIMIT=$((INTERVAL * 2 + 600))
 
 if [ ! -f "$STAMP" ]; then

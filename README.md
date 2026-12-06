@@ -207,15 +207,16 @@ logs. Nothing is checked before `docker compose up`.
   `docker compose run --rm --no-deps --entrypoint sh sync -c 'python3 /app/render_config.py /tmp/v && vdirsyncer -vdebug --config /tmp/v sync calendars/<name>'`.
 - **`sync failed`:** the provider rejected the login or can't be reached. Check
   the username and app password in `credentials.yaml`, and check that the
-  provider is up. The sync retries automatically every `SYNC_INTERVAL_SECONDS`.
+  provider is up. The sync retries automatically at every interval
+  (`sync.interval_seconds`).
 
 Docker's restart policy backs off between restarts, so a fix may take up to a
 few minutes to take effect. `docker compose restart sync` applies it at once.
 
 ## Day-to-day
 
-- Sync interval: `SYNC_INTERVAL_SECONDS` (default 900 s). Set it in a `.env`
-  file next to `docker-compose.yml`, which is gitignored, or in your shell.
+- Sync interval: `sync.interval_seconds` in `config/config.yaml` (default 900,
+  15 minutes). Run `docker compose restart sync` after changing it.
 - Force a sync now: `docker compose restart sync`.
 - Logs don't grow without limit: `logs/sync.log` rotates at 5 MB, keeping three
   old files (`sync.log.1` to `sync.log.3`), and Docker keeps at most 30 MB of its own.
@@ -224,7 +225,7 @@ few minutes to take effect. `docker compose restart sync` applies it at once.
 
 ## Changing settings
 
-- **Add or change a calendar pair, the conflict rule, or the backup or monitoring options:**
+- **Add or change a calendar pair, the sync interval, the conflict rule, or the backup or monitoring options:**
   edit `config/config.yaml`, then run `docker compose restart sync`.
 - **Stop syncing calendar names and colours:** set `sync.metadata: false`. By
   default each pair's name and colour are synced too, so the winning side (see

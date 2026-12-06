@@ -28,6 +28,9 @@ calendars:
 # the next sync treat it as new and compare both calendars from scratch.
 
 sync:
+  # How often to sync, in seconds (900 = 15 minutes). Each sync is cheap when
+  # nothing has changed, but avoid going below a few minutes.
+  interval_seconds: 900
   # When the same event is edited on both sides between syncs, which side wins:
   # fastmail or icloud.
   conflict_resolution: fastmail

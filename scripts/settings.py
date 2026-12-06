@@ -11,12 +11,14 @@ unencrypted. CALDAV_ALLOW_HTTP=1 lifts that, for the local test servers only.
 """
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 
 import yaml
 
 DEFAULT_CONFIG_PATH = "/config/config.yaml"
 DEFAULT_CREDENTIALS_PATH = "/config/credentials.yaml"
+DEFAULT_INTERVAL_SECONDS = 900  # sync.interval_seconds: 15 minutes
 ACCOUNTS = ("fastmail", "icloud")
 CONFLICT_CHOICES = ("fastmail", "icloud")
 # vdirsyncer keeps its sync state here (see render_config.py). Its presence
@@ -49,6 +51,7 @@ class Config:
     calendars: list
     conflict: str = "fastmail"
     metadata: bool = True
+    interval_seconds: int = DEFAULT_INTERVAL_SECONDS
     backup: BackupSettings = field(default_factory=BackupSettings)
     ping_url: str = None  # monitoring.ping_url, or None when not set
 
@@ -173,6 +176,7 @@ def load_config():
     if conflict not in CONFLICT_CHOICES:
         raise SettingsError(f"sync.conflict_resolution must be one of {', '.join(CONFLICT_CHOICES)}", "set it to fastmail or icloud")
     metadata = _bool(sync, "metadata", True, "sync")
+    interval_seconds = _positive_int(sync, "interval_seconds", DEFAULT_INTERVAL_SECONDS, "sync")
 
     backup_section = _mapping(data, "backup")
     backup = BackupSettings(
@@ -186,7 +190,7 @@ def load_config():
     else:
         ping_url = check_url(ping_url, "monitoring.ping_url").rstrip("/")
     return Config(urls=urls, calendars=calendars, conflict=conflict, metadata=metadata,
-                  backup=backup, ping_url=ping_url)
+                  interval_seconds=interval_seconds, backup=backup, ping_url=ping_url)
 
 
 def check_calendars(calendars):
@@ -223,3 +227,20 @@ def check_calendars(calendars):
                 )
             seen.add(pair[position])
     return pairs
+
+
+def main():
+    """`settings.py sync-interval` prints sync.interval_seconds, for the
+    entrypoint's sync loop. Exits 78 with a fix on a settings problem."""
+    if sys.argv[1:] != ["sync-interval"]:
+        sys.exit("Usage: settings.py sync-interval")
+    try:
+        print(load_config().interval_seconds)
+    except SettingsError as err:
+        print(f"CONFIGURATION ERROR: {err.problem}", file=sys.stderr)
+        print(f"  fix: {err.fix}", file=sys.stderr)
+        sys.exit(78)
+
+
+if __name__ == "__main__":
+    main()

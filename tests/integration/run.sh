@@ -117,6 +117,7 @@ calendars:
     fastmail: '$1'
     icloud: '$2'
 sync:
+  interval_seconds: 3
   conflict_resolution: fastmail
   metadata: true
 backup:
@@ -228,14 +229,18 @@ expect_eq "scratch calendar is now empty" "" "$(client show ic icpass scratch)"
 expect_eq "the synced calendar is untouched by the clear" "Fastmail wins" "$(client show ic icpass work)"
 
 echo "Continuous sync loop"
+# SYNC_INTERVAL_SECONDS is set on purpose: it is no longer used, so the loop
+# must still run at the 3 s interval from config.yaml, and say so.
 docker run -d --name "$LOOP" --network "$NET" -e CALDAV_ALLOW_HTTP=1 \
-  -e SYNC_INTERVAL_SECONDS=3 -e LOG_MAX_BYTES=300 \
+  -e SYNC_INTERVAL_SECONDS=900 -e LOG_MAX_BYTES=300 \
   -v "$WORK/config:/config:ro" -v "$WORK/backups:/backups" \
   -v "$WORK/logs:/logs" -v "$DATA:/data" "$IMAGE" >/dev/null
 sleep 15
 loop_out=$(docker logs "$LOOP" 2>&1)
 cycles=$(printf '%s\n' "$loop_out" | grep -c " sync ok" || true)
 if [ "$cycles" -ge 2 ]; then ok "loop runs repeated syncs ($cycles in 15 s at a 3 s interval)"; else bad "loop runs repeated syncs" "$loop_out"; fi
+expect_in "the old SYNC_INTERVAL_SECONDS is ignored, with a warning" "SYNC_INTERVAL_SECONDS is no longer used" "$loop_out"
+expect_eq "the healthcheck sees the interval from config.yaml" 3 "$(docker exec "$LOOP" cat /tmp/sync-interval 2>&1)"
 expect_in "loop backs up before its first sync" "backup written:" "$loop_out"
 backups=$(printf '%s\n' "$loop_out" | grep -c "backup written:" || true)
 expect_eq "loop backs up once per interval, not every cycle" 1 "$backups"
@@ -251,7 +256,7 @@ docker rm -f "$LOOP" >/dev/null 2>&1
 echo "A failed backup blocks the sync"
 step "add an event on Fastmail" client put fm fmpass work uid-c "Added while backups are broken"
 mkdir -p "$WORK/robackups"   # empty, so a backup is due; mounted read-only, so it fails
-docker run -d --name "$BLOCKED" --network "$NET" -e CALDAV_ALLOW_HTTP=1 -e SYNC_INTERVAL_SECONDS=3 \
+docker run -d --name "$BLOCKED" --network "$NET" -e CALDAV_ALLOW_HTTP=1 \
   -v "$WORK/config:/config:ro" -v "$WORK/robackups:/backups:ro" \
   -v "$WORK/logs:/logs" -v "$DATA:/data" "$IMAGE" >/dev/null
 sleep 10

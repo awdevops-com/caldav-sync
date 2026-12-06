@@ -81,6 +81,17 @@ class SettingsFilesTests(unittest.TestCase):
         branch = entrypoint[failed:entrypoint.index("elif", failed)]
         self.assertIn("continue", branch)
 
+    def test_sync_interval_comes_from_config_yaml_not_the_environment(self):
+        entrypoint = read("entrypoint.sh")
+        self.assertIn("python3 /app/settings.py sync-interval", entrypoint)
+        self.assertNotIn("SYNC_INTERVAL_SECONDS", read("docker-compose.yml"))
+        self.assertEqual(yaml.safe_load(read("config/example.config.yaml"))["sync"]["interval_seconds"], 900)
+
+    def test_healthcheck_reads_the_interval_the_loop_saves(self):
+        line = 'SYNC_INTERVAL_FILE:-/tmp/sync-interval'
+        self.assertIn(line, read("entrypoint.sh"))
+        self.assertIn(line, read("healthcheck.sh"))
+
     def test_healthcheck_reads_the_stamp_the_loop_writes(self):
         self.assertIn('STAMP="${HEALTH_STAMP_FILE:-/tmp/last-sync-ok}"', read("entrypoint.sh"))
         self.assertIn('STAMP="${HEALTH_STAMP_FILE:-/tmp/last-sync-ok}"', read("healthcheck.sh"))

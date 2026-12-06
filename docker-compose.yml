@@ -16,8 +16,6 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment:
-      SYNC_INTERVAL_SECONDS: "${SYNC_INTERVAL_SECONDS:-900}"  # seconds; default 15 minutes
     volumes:
       - ./config:/config:ro         # config.yaml (settings) and credentials.yaml (usernames, app passwords)
       - ./logs:/logs                # sync.log, written by the container

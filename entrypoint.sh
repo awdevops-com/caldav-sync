@@ -16,7 +16,8 @@ LOG_KEEP=3                                 # keep sync.log.1 .. sync.log.3
 RENDERED=/tmp/vdirsyncer.config
 # Time of the last successful sync, read by the Docker healthcheck.
 STAMP="${HEALTH_STAMP_FILE:-/tmp/last-sync-ok}"
-INTERVAL="${SYNC_INTERVAL_SECONDS:-900}"
+# sync.interval_seconds from config.yaml, saved here for the healthcheck.
+INTERVAL_FILE="${SYNC_INTERVAL_FILE:-/tmp/sync-interval}"
 
 case "${1:-}" in
   list-calendars) shift; exec python3 /app/list_calendars.py "$@" ;;
@@ -59,6 +60,16 @@ rotate_log() {
 if ! problems=$(python3 /app/render_config.py "$RENDERED" 2>&1); then
   printf '%s\n' "$problems" | while IFS= read -r line; do say "$line"; done
   exit 78
+fi
+
+# The sync interval (sync.interval_seconds in config.yaml, default 900).
+if ! INTERVAL=$(python3 /app/settings.py sync-interval 2>&1); then
+  printf '%s\n' "$INTERVAL" | while IFS= read -r line; do say "$line"; done
+  exit 78
+fi
+printf '%s\n' "$INTERVAL" > "$INTERVAL_FILE"
+if [ -n "${SYNC_INTERVAL_SECONDS:-}" ]; then
+  say "warning: SYNC_INTERVAL_SECONDS is no longer used; set sync.interval_seconds in config/config.yaml instead (now ${INTERVAL}s)"
 fi
 
 while true; do

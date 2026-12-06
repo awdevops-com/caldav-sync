@@ -144,6 +144,41 @@ class PingUrlTests(CalDAVTestCase):
         self.assertIn("monitoring.ping_url", ctx.exception.problem)
 
 
+class SyncIntervalTests(CalDAVTestCase):
+    def test_default_is_fifteen_minutes(self):
+        self.assertEqual(settings.load_config().interval_seconds, 900)
+
+    def test_a_custom_interval_is_used(self):
+        self.write_config(sync={"conflict_resolution": "fastmail", "interval_seconds": 300})
+        self.assertEqual(settings.load_config().interval_seconds, 300)
+
+    def test_invalid_intervals_are_refused(self):
+        for bad in (0, -60, "15m", 1.5, True):
+            with self.subTest(interval=bad):
+                self.write_config(sync={"interval_seconds": bad})
+                with self.assertRaises(settings.SettingsError) as raised:
+                    settings.load_config()
+                self.assertIn("sync.interval_seconds", raised.exception.problem)
+
+    def test_sync_interval_command_prints_the_interval(self):
+        self.write_config(sync={"interval_seconds": 120})
+        code, out, err = run_main(settings, ["sync-interval"])
+        self.assertEqual((code, out), (0, "120\n"), err)
+
+    def test_sync_interval_command_reports_a_bad_value_with_the_fix(self):
+        self.write_config(sync={"interval_seconds": "soon"})
+        code, out, err = run_main(settings, ["sync-interval"])
+        self.assertEqual(code, 78)
+        self.assertEqual(out, "")
+        self.assertIn("CONFIGURATION ERROR: sync.interval_seconds", err)
+        self.assertIn("fix:", err)
+
+    def test_sync_interval_command_refuses_other_arguments(self):
+        code, _, err = run_main(settings, ["interval"])
+        self.assertEqual(code, 1)
+        self.assertIn("Usage", err)
+
+
 class CheckCalendarsTests(unittest.TestCase):
     def test_complete_pairs_are_returned(self):
         self.assertEqual(settings.check_calendars(GOOD_CALENDARS), [("work", "111", "222")])

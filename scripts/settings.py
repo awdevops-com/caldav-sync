@@ -96,7 +96,7 @@ def _text(value):
 
 
 def _credentials_data():
-    fix = "create config/credentials.yaml as described in the README (Setup, step 2)"
+    fix = "copy config/example.credentials.yaml to config/credentials.yaml and fill it in (README, Setup, step 2)"
     return _read_yaml(os.environ.get("CALDAV_CREDENTIALS_FILE", DEFAULT_CREDENTIALS_PATH), "credentials file", fix)
 
 
@@ -153,7 +153,7 @@ def _mapping(data, key):
 def load_config():
     """Return a Config. Calendars are not checked here, so the lister still
     works before the IDs have been filled in: use check_calendars for that."""
-    fix = "restore config/config.yaml from the project"
+    fix = "copy config/example.config.yaml to config/config.yaml (README, Setup, step 2)"
     data = _read_yaml(os.environ.get("CALDAV_CONFIG_FILE", DEFAULT_CONFIG_PATH), "config file", fix)
     accounts = data.get("accounts")
     if not isinstance(accounts, dict):

@@ -1,5 +1,8 @@
-# Sync settings. Safe to commit: usernames and passwords live in
-# config/credentials.yaml, not here.
+# Example sync settings. Copy this file to config/config.yaml and fill in your
+# calendar pairs:
+#   cp config/example.config.yaml config/config.yaml
+# config/config.yaml is gitignored, so your calendar IDs and monitoring URL stay
+# on this machine. Usernames and passwords go in config/credentials.yaml.
 
 # The CalDAV server for each account. Leave these as they are unless a provider
 # moves its server.

@@ -8,11 +8,13 @@ can alert you when the sync stops working.
 ## How it's set up
 
 - **`config/credentials.yaml`**: the usernames and app passwords for both
-  accounts. This is the only file with credentials in it. It's gitignored, so
-  it is never committed.
+  accounts. This is the only file with credentials in it.
 - **`config/config.yaml`**: the server URLs, the calendar pairs, and the sync,
-  backup and monitoring options. It has no credentials. If you add a monitoring
-  URL, keep the file out of public repositories (see [Monitoring](#monitoring)).
+  backup and monitoring options. It has no credentials.
+- Both files are gitignored, so your passwords, calendar IDs and monitoring URL
+  are never committed. The repository holds `config/example.credentials.yaml`
+  and `config/example.config.yaml` instead: the same layout with placeholder
+  values. You copy them and fill in your own (Setup, step 2).
 - Fastmail and iCloud each issue **app-specific passwords** for CalDAV. They
   don't expire on a timer, so nothing needs re-authorising. They're revoked
   only when you revoke them, or (for iCloud) when your Apple ID password changes.
@@ -31,22 +33,28 @@ can alert you when the sync stops working.
    - iCloud: appleid.apple.com → Sign-In and Security → App-Specific Passwords.
      (Menu labels move occasionally, so search the provider's help if they've changed.)
 
-2. **Create `config/credentials.yaml`** with your usernames and app passwords:
+2. **Copy the two example files** and fill in your credentials:
    ```sh
-   cat > config/credentials.yaml <<'EOF'
-   fastmail:
-     username: you@fastmail.com
-     app_password: 'fastmail-app-password-here'
-   icloud:
-     username: you@icloud.com
-     app_password: 'icloud-app-password-here'
-   EOF
+   cp config/example.config.yaml config/config.yaml
+   cp config/example.credentials.yaml config/credentials.yaml
    chmod 600 config/credentials.yaml
    ```
-   Put each password in single quotes, as above. Without quotes, YAML can read
-   a password made only of digits as a number and reject it. Create the file
-   yourself: Docker creates the `logs/` and `backups/` folders on first start,
-   but it doesn't create this file.
+   Edit `config/credentials.yaml` and replace every value, including the
+   `REPLACE-` part. It needs this layout:
+   ```yaml
+   fastmail:
+     username: 'you@fastmail.com'
+     app_password: 'fastmail-app-password-here'
+   icloud:
+     username: 'you@icloud.com'
+     app_password: 'icloud-app-password-here'
+   ```
+   Keep each password in single quotes, as above. Without quotes, YAML can read
+   a password made only of digits as a number and reject it. Leave
+   `config/config.yaml` as it is for now: its calendar IDs come in step 5. The
+   container refuses to start while either file still has a `REPLACE-` value.
+   Docker creates the `logs/` and `backups/` folders on first start, but not
+   these two files.
 
    On Linux, the container user (uid 10001) can't read a `600` file you own.
    Either run `sudo chown 10001 config/credentials.yaml` and keep `600`, or use
@@ -166,8 +174,7 @@ monitoring:
 After each successful sync the container pings that URL. After a failed or
 skipped one it pings `<url>/fail` with the error. The service alerts you on a
 failure, or when the pings stop. Anyone who has the URL can send pings that hide
-a real failure, so don't commit `config.yaml` to a public repository once it
-holds one. A ping that fails is logged as a warning and never stops the sync.
+a real failure. That's one reason `config/config.yaml` is gitignored. A ping that fails is logged as a warning and never stops the sync.
 
 ## Troubleshooting
 
@@ -185,6 +192,14 @@ logs. Nothing is checked before `docker compose up`.
 - **`sync skipped: the backup failed`:** the line before it says why. Usually
   the container can't write to `backups/` (on Linux: `sudo chown -R 10001 backups`),
   or a provider can't be reached.
+- **`sync failed` with `Unknown error occurred for calendars/<name>: Not Found`:**
+  iCloud refused to save an event, and mislabels the refusal as 404. The known
+  case is a timed event with no end time: Fastmail stores events whose end equals
+  their start without a `DTEND`, and iCloud rejects those. Give the event a real
+  end time in Fastmail (or delete it), and the next sync succeeds. To find the
+  event, run the sync for that pair with debug output and look at the `PUT`
+  just before the 404:
+  `docker compose run --rm --no-deps --entrypoint sh sync -c 'python3 /app/render_config.py /tmp/v && vdirsyncer -vdebug --config /tmp/v sync calendars/<name>'`.
 - **`sync failed`:** the provider rejected the login or can't be reached. Check
   the username and app password in `credentials.yaml`, and check that the
   provider is up. The sync retries automatically every `SYNC_INTERVAL_SECONDS`.

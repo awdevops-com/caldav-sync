@@ -1,5 +1,9 @@
 # Credentials: never commit these (any credentials file, whatever its extension)
 config/credentials.*
+
+# Your settings: calendar IDs and the monitoring URL. Start from
+# config/example.config.yaml.
+config/config.yaml
 .env
 
 # Calendar backups hold your events

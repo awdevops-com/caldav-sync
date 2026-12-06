@@ -1,6 +1,7 @@
 """Static checks on the project files. These catch mismatches that only showed
 up at runtime before: a setting named one way in the config and another way in
 the code, the README or the compose file."""
+import fnmatch
 import os
 import py_compile
 import re
@@ -9,6 +10,10 @@ import tempfile
 import unittest
 
 import yaml
+
+from support import CalDAVTestCase  # must come first: it sets up sys.path
+
+import settings  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SCRIPTS = ("settings.py", "render_config.py", "list_calendars.py", "clear_calendar.py", "backup.py", "notify.py")
@@ -20,8 +25,8 @@ def read(rel):
 
 
 class SettingsFilesTests(unittest.TestCase):
-    def test_config_yaml_has_every_section_with_safe_defaults(self):
-        config = yaml.safe_load(read("config/config.yaml"))
+    def test_example_config_has_every_section_with_safe_defaults(self):
+        config = yaml.safe_load(read("config/example.config.yaml"))
         self.assertEqual(set(config["accounts"]), {"fastmail", "icloud"})
         self.assertIn("calendars", config)
         self.assertEqual(config["sync"]["conflict_resolution"], "fastmail")
@@ -29,12 +34,12 @@ class SettingsFilesTests(unittest.TestCase):
         self.assertIs(config["backup"]["enabled"], True)
         self.assertIn("ping_url", config["monitoring"])
 
-    def test_config_yaml_uses_https_only(self):
-        for account in yaml.safe_load(read("config/config.yaml"))["accounts"].values():
+    def test_example_config_uses_https_only(self):
+        for account in yaml.safe_load(read("config/example.config.yaml"))["accounts"].values():
             self.assertTrue(account["url"].startswith("https://"), account["url"])
 
-    def test_config_yaml_holds_no_usernames_or_passwords(self):
-        settings_lines = [l for l in read("config/config.yaml").splitlines() if not l.lstrip().startswith("#")]
+    def test_example_config_holds_no_usernames_or_passwords(self):
+        settings_lines = [l for l in read("config/example.config.yaml").splitlines() if not l.lstrip().startswith("#")]
         text = "\n".join(settings_lines).lower()
         self.assertNotIn("@", text)
         self.assertNotIn("password", text)
@@ -81,12 +86,63 @@ class SettingsFilesTests(unittest.TestCase):
         self.assertIn('STAMP="${HEALTH_STAMP_FILE:-/tmp/last-sync-ok}"', read("healthcheck.sh"))
 
 
+class ExampleFilesTests(CalDAVTestCase):
+    """The example files are the only settings files in the repository, so they
+    must show the whole layout and hold nothing real."""
+
+    def test_example_config_loads_and_is_refused_until_the_ids_are_filled_in(self):
+        os.environ["CALDAV_CONFIG_FILE"] = os.path.join(ROOT, "config", "example.config.yaml")
+        config = settings.load_config()
+        self.assertEqual(set(config.urls), {"fastmail", "icloud"})
+        self.assertIsNone(config.ping_url)
+        with self.assertRaises(settings.SettingsError) as raised:
+            settings.check_calendars(config.calendars)
+        self.assertIn("REPLACE", raised.exception.problem)
+
+    def test_example_credentials_have_both_accounts_and_only_placeholders(self):
+        data = yaml.safe_load(read("config/example.credentials.yaml"))
+        self.assertEqual(set(data), {"fastmail", "icloud"})
+        for account in data.values():
+            self.assertEqual(set(account), {"username", "app_password"})
+            for value in account.values():
+                self.assertIsInstance(value, str)
+                self.assertTrue(value.startswith("REPLACE-"), value)
+
+    def test_example_credentials_are_refused_as_they_stand(self):
+        os.environ["CALDAV_CREDENTIALS_FILE"] = os.path.join(ROOT, "config", "example.credentials.yaml")
+        with self.assertRaises(settings.SettingsError) as raised:
+            settings.load_credentials()
+        self.assertIn("REPLACE", raised.exception.problem)
+
+    def test_missing_settings_files_point_to_the_examples(self):
+        for variable, example in (("CALDAV_CONFIG_FILE", "example.config.yaml"),
+                                  ("CALDAV_CREDENTIALS_FILE", "example.credentials.yaml")):
+            os.environ[variable] = os.path.join(self.tmp, "missing.yaml")
+            loader = settings.load_config if variable == "CALDAV_CONFIG_FILE" else settings.load_credentials
+            with self.assertRaises(settings.SettingsError) as raised:
+                loader()
+            self.assertIn("config/" + example, raised.exception.fix)
+
+    def test_readme_tells_you_to_copy_both_examples(self):
+        readme = read("README.md")
+        self.assertIn("cp config/example.config.yaml config/config.yaml", readme)
+        self.assertIn("cp config/example.credentials.yaml config/credentials.yaml", readme)
+
+
 class GitignoreTests(unittest.TestCase):
-    def test_credentials_and_backups_are_never_committed(self):
+    def test_settings_credentials_and_backups_are_never_committed(self):
         lines = read(".gitignore").splitlines()
         self.assertIn("config/credentials.*", lines)
+        self.assertIn("config/config.yaml", lines)
         self.assertIn("backups/", lines)
         self.assertIn("logs/", lines)
+
+    def test_the_example_files_are_not_ignored(self):
+        patterns = [l for l in read(".gitignore").splitlines() if l and not l.startswith("#")]
+        for name in ("config/example.config.yaml", "config/example.credentials.yaml"):
+            for pattern in patterns:
+                self.assertFalse(fnmatch.fnmatch(name, pattern) or fnmatch.fnmatch(name, pattern.rstrip("/") + "/*"),
+                                 f"{pattern} would hide {name}")
 
 
 class ComposeAndDockerfileTests(unittest.TestCase):

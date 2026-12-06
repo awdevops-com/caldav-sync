@@ -11,8 +11,9 @@ conflicts, and the first sync starts from an emptied iCloud calendar.
 
 ## Layout
 
-- `config/config.yaml`: URLs, calendar pairs, sync/backup/monitoring options. Committed.
+- `config/config.yaml`: URLs, calendar pairs, sync/backup/monitoring options. Gitignored: it holds the user's calendar IDs and monitoring URL.
 - `config/credentials.yaml`: usernames and app passwords. Gitignored (`config/credentials.*`); never create, read aloud, or commit a real one.
+- `config/example.config.yaml`, `config/example.credentials.yaml`: the committed templates, placeholders only. Change them whenever a setting is added or renamed; `test_project_config.py` loads both.
 - `scripts/settings.py`: loads and validates both YAML files. All validation lives here; errors are `SettingsError(problem, fix)`.
 - `scripts/render_config.py`: writes vdirsyncer's INI config to `/tmp` (tmpfs) at startup. Exit 78 = configuration error.
 - `scripts/list_calendars.py`: CalDAV helpers (`dav_request`, `find_calendar_home`, `calendar_url`, `DavError`) shared by the other scripts.
@@ -44,6 +45,7 @@ Run both suites after any change; CI (`.github/workflows/tests.yml`) runs them o
 - **Linux file ownership only shows in CI.** Docker Desktop on macOS maps bind-mount ownership to the host user, so permission bugs pass locally. Container-written files belong to uid 10001 on Linux. In tests, mount the exact subfolder a container needs, never a private parent (`mktemp -d` is mode 700). Reproduce locally with `setpriv --reuid 10001` inside a container before pushing.
 - vdirsyncer reads config values with `json.loads`, so render them with `json.dumps`. `collections` must stay on one line.
 - **Fastmail answers 404 at its server root.** CalDAV discovery must fall back to `/.well-known/caldav` (RFC 6764), as vdirsyncer does; `find_principal` in `list_calendars.py` does this. iCloud and the test servers answer at the root, so only a real Fastmail account shows the problem.
+- **iCloud rejects a timed VEVENT with no `DTEND`/`DURATION`, and answers 404**, even though the resource exists (its own copy rewrites fine). Fastmail stores zero-length events (end = start) without `DTEND`, so these fail on every sync. Found 2026-12-06 by changing one property at a time on a single event; the fix so far is giving the event a real end time in Fastmail. If it recurs often, consider normalising items before they are written to iCloud.
 - vdirsyncer pairs calendars by URL ID, not display name. A pair's `name` keys its sync state: renaming it resyncs from scratch.
 - Debian already has a user called `sync`; the container user is `caldav`.
 - YAML reads all-digit passwords as numbers; settings reject them with a quoting hint.
@@ -55,5 +57,6 @@ The base image is pinned by digest and every package is hash-locked in `requirem
 
 ## Working style
 
-- Nothing here has run against real Fastmail or iCloud accounts yet; say so when reporting results.
+- The first real sync ran on 2026-12-06 (two pairs, `personal` and `family`). Report against real accounts only what was actually checked on them.
+- Auto mode blocks repeated experimental writes to the user's live calendars, even with their go-ahead. Put such a diagnostic in a script and have the user run it with `!`.
 - Never contact real providers from tests; use the fake server or Radicale.

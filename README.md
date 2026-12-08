@@ -1,6 +1,6 @@
 # caldav-sync
 
-[![tests](https://github.com/awdevops-com/caldav-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/awdevops-com/caldav-sync/actions/workflows/tests.yml)
+[![tests](https://github.com/awdevopscom/caldav-sync/actions/workflows/tests.yml/badge.svg)](https://github.com/awdevopscom/caldav-sync/actions/workflows/tests.yml)
 
 Keeps named calendars in a Fastmail account two-way in sync with named
 calendars in an iCloud account, using [vdirsyncer](https://github.com/pimutils/vdirsyncer)

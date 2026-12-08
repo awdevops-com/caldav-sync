@@ -1,0 +1,34 @@
+name: caldav-sync
+
+# Install from Docker Hub. Set COMPOSE_FILE=docker-compose.hub.yml in a .env
+# file next to this one (README, "Install from Docker Hub"), and every
+# `docker compose` command then uses this file.
+#
+# The sync service matches docker-compose.yml except that it pulls the published
+# image instead of building it. A test keeps the two in step.
+
+services:
+  sync:
+    image: awdevopscom/caldav-sync:latest
+    restart: unless-stopped
+    init: true                      # forwards SIGTERM so `docker stop` is clean
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./config:/config:ro         # config.yaml (settings) and credentials.yaml (usernames, app passwords)
+      - ./logs:/logs                # sync.log, written by the container
+      - ./backups:/backups          # calendar backups (.ics), written by the container
+      - caldav-data:/data           # sync status/state, survives re-pulls
+    logging:                        # cap Docker's own copy of the log
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caldav-data:

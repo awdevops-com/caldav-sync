@@ -236,6 +236,23 @@ class ScriptSyntaxTests(unittest.TestCase):
         self.assertIn("tests/integration/run.sh", steps)
 
 
+class HubInstallTests(unittest.TestCase):
+    def test_hub_compose_matches_the_build_file_except_for_the_image(self):
+        built = yaml.safe_load(read("docker-compose.yml"))["services"]["sync"]
+        hub = yaml.safe_load(read("docker-compose.hub.yml"))["services"]["sync"]
+        self.assertEqual(hub["image"], "awdevopscom/caldav-sync:latest")
+        self.assertNotIn("build", hub)
+        for key in set(built) - {"build", "image"}:
+            self.assertEqual(hub.get(key), built[key], key)
+        self.assertEqual(set(hub) - {"image"}, set(built) - {"build", "image"})
+
+    def test_readme_gives_the_hub_install_first(self):
+        readme = read("README.md")
+        self.assertIn("COMPOSE_FILE=docker-compose.hub.yml", readme)
+        self.assertLess(readme.index("From Docker Hub (recommended)"), readme.index("Build from source (for developers)"))
+        self.assertLess(readme.index("Get the image."), readme.index("Create the app passwords"))
+
+
 class ReleaseWorkflowTests(unittest.TestCase):
     def test_release_runs_the_same_tests_before_publishing(self):
         release = yaml.safe_load(read(".github/workflows/release.yml"))

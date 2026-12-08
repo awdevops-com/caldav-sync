@@ -8,6 +8,8 @@ calendars in an iCloud account, using [vdirsyncer](https://github.com/pimutils/v
 in a Docker container. It backs up every synced calendar before syncing, and
 can alert you when the sync stops working.
 
+The image is published on [Docker Hub](https://hub.docker.com/r/awdevopscom/caldav-sync).
+
 Not affiliated with or endorsed by Fastmail or Apple. Fastmail and iCloud are
 trademarks of their respective owners.
 

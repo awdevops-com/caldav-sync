@@ -236,5 +236,26 @@ class ScriptSyntaxTests(unittest.TestCase):
         self.assertIn("tests/integration/run.sh", steps)
 
 
+class ReleaseWorkflowTests(unittest.TestCase):
+    def test_release_runs_the_same_tests_before_publishing(self):
+        release = yaml.safe_load(read(".github/workflows/release.yml"))
+        self.assertEqual(release["jobs"]["test"]["uses"], "./.github/workflows/tests.yml")
+        self.assertIn("test", release["jobs"]["publish"]["needs"])
+        self.assertIn("workflow_call", yaml.safe_load(read(".github/workflows/tests.yml"))[True])
+
+    def test_release_checks_the_version_and_refuses_an_existing_tag(self):
+        release = read(".github/workflows/release.yml")
+        self.assertIn(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$", release)
+        self.assertIn('git ls-remote --tags origin "refs/tags/v$VERSION"', release)
+
+    def test_prereleases_do_not_move_latest(self):
+        self.assertIn('if [[ "$VERSION" != *-* ]]', read(".github/workflows/release.yml"))
+
+    def test_readme_documents_the_release_secrets_and_variable(self):
+        readme = read("README.md")
+        for name in ("release", "DOCKERHUB_USERNAME", "DOCKERHUB_TOKEN", "DOCKERHUB_IMAGE"):
+            self.assertIn(name, readme)
+
+
 if __name__ == "__main__":
     unittest.main()

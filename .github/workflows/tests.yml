@@ -3,6 +3,7 @@ name: tests
 on:
   push:
   pull_request:
+  workflow_call:   # lets release.yml run these same suites before it publishes
 
 permissions:
   contents: read

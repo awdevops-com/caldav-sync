@@ -278,6 +278,26 @@ also run on every push, through GitHub Actions (`.github/workflows/tests.yml`).
   loop, and the container's user and read-only root filesystem. No real account
   is contacted, and the test server, network and volume are removed afterwards.
 
+## Releasing a version
+
+Releases are made by hand from the Actions tab: open **release**, choose **Run
+workflow**, and type the version (for example `1.2.0`). The workflow checks the
+version and that it runs from `main`, runs both test suites, tags the commit as
+`v1.2.0`, and pushes the image to Docker Hub as `<image>:1.2.0` and
+`<image>:latest`. A prerelease such as `1.2.0-rc.1` is pushed with its own tag
+only, so `latest` stays on the last full release.
+
+One-time setup, in the repository's Settings, under Secrets and variables → Actions:
+
+- Secret `DOCKERHUB_USERNAME`: your Docker Hub username.
+- Secret `DOCKERHUB_TOKEN`: a Docker Hub access token with read and write access
+  (create one under Account settings → Personal access tokens). Not your password.
+- Variable `DOCKERHUB_IMAGE`: the image name, for example `yourname/caldav-sync`.
+
+The tag is pushed before the image, so if the Docker Hub push fails, delete the
+tag (`git push --delete origin v1.2.0`) before you run the workflow again. It
+refuses to reuse a tag that exists.
+
 ## Things to know
 
 - **Two-way sync with deletes.** Deleting an event on either side deletes it on

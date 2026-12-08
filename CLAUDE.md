@@ -32,7 +32,7 @@ Deletes propagate both ways, so these are deliberate. Don't weaken them without 
 
 ## Testing
 
-Run both suites after any change; CI (`.github/workflows/tests.yml`) runs them on every push.
+Run both suites after any change; CI (`.github/workflows/tests.yml`) runs them on every pull request and on every push to `main`.
 
 - Unit (fast, fake CalDAV server in `tests/unit/support.py`): `docker compose run --rm unit-tests`, or on the host `python3 -m unittest discover -s tests/unit` (needs PyYAML; host Python is 3.9, so avoid newer syntax in tests).
 - Integration (Docker, Radicale, a few minutes): `tests/integration/run.sh`. Must leave no containers, networks or volumes behind.

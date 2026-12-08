@@ -253,7 +253,8 @@ Then run both test suites and `docker compose up -d --build`.
 ## Running the tests
 
 There are two suites. Run both before you change the code or the settings. Both
-also run on every push, through GitHub Actions (`.github/workflows/tests.yml`).
+also run on every pull request and on every push to `main`, through GitHub Actions
+(`.github/workflows/tests.yml`).
 
 - **Unit tests** (a minute; nothing to install on your computer):
   ```sh

@@ -2,6 +2,7 @@ name: tests
 
 on:
   push:
+    branches: [main]   # branch pushes are tested by their pull request instead
   pull_request:
   workflow_call:   # lets release.yml run these same suites before it publishes
 

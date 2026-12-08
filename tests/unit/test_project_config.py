@@ -265,6 +265,13 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$", release)
         self.assertIn('git ls-remote --tags origin "refs/tags/v$VERSION"', release)
 
+    def test_existing_tags_are_replaced_only_for_prereleases(self):
+        release = read(".github/workflows/release.yml")
+        # The refusal must sit under the "is this a final release?" test, not just exist.
+        self.assertRegex(release, r'if \[\[ "\$VERSION" != \*-\* \]\]; then\s+echo "::error::Tag v\$VERSION already exists')
+        self.assertIn('git tag -f -a "v$VERSION"', release)
+        self.assertIn('git push --force origin "refs/tags/v$VERSION"', release)
+
     def test_prereleases_do_not_move_latest(self):
         self.assertIn('if [[ "$VERSION" != *-* ]]', read(".github/workflows/release.yml"))
 

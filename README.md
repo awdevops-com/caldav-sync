@@ -315,9 +315,11 @@ One-time setup, in the repository's Settings, under Secrets and variables → Ac
   (create one under Account settings → Personal access tokens). Not your password.
 - Variable `DOCKERHUB_IMAGE`: the image name, for example `yourname/caldav-sync`.
 
-The tag is pushed before the image, so if the Docker Hub push fails, delete the
-tag (`git push --delete origin v1.2.0`) before you run the workflow again. It
-refuses to reuse a tag that exists.
+A prerelease is mutable: running the workflow again with the same version (for
+example `1.2.0-rc.1`) moves its tag to the new commit and replaces its image. A
+final release is never replaced, so the workflow refuses a version whose tag
+already exists. If a final release fails after its tag is pushed, delete the tag
+(`git push --delete origin v1.2.0`) and run it again with the same version.
 
 ## Things to know
 

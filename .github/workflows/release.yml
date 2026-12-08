@@ -39,8 +39,13 @@ jobs:
             exit 1
           fi
           if [ -n "$(git ls-remote --tags origin "refs/tags/v$VERSION")" ]; then
-            echo "::error::Tag v$VERSION already exists. Choose a new version."
-            exit 1
+            # Prereleases are mutable: re-running one moves its tag and replaces
+            # its image. A final release is never replaced.
+            if [[ "$VERSION" != *-* ]]; then
+              echo "::error::Tag v$VERSION already exists. Final releases can't be replaced: choose a new version."
+              exit 1
+            fi
+            echo "Tag v$VERSION exists. It is a prerelease, so it will be moved to this commit."
           fi
 
   test:
@@ -62,8 +67,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "v$VERSION" -m "Release v$VERSION"
-          git push origin "refs/tags/v$VERSION"
+          # --force only matters for a prerelease that already has a tag (see check).
+          git tag -f -a "v$VERSION" -m "Release v$VERSION"
+          git push --force origin "refs/tags/v$VERSION"
 
       - name: Work out the image tags
         id: tags

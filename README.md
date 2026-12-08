@@ -303,10 +303,11 @@ also run on every pull request and on every push to `main`, through GitHub Actio
 
 Releases are made by hand from the Actions tab: open **release**, choose **Run
 workflow**, and type the version (for example `1.2.0`). The workflow checks the
-version and that it runs from `main`, runs both test suites, tags the commit as
-`v1.2.0`, and pushes the image to Docker Hub as `<image>:1.2.0` and
-`<image>:latest`. A prerelease such as `1.2.0-rc.1` is pushed with its own tag
-only, so `latest` stays on the last full release.
+version and, for a final release, that it runs from `main`. It then runs both
+test suites, tags the commit as `v1.2.0`, and pushes the image to Docker Hub as
+`<image>:1.2.0` and `<image>:latest`. A prerelease such as `1.2.0-rc.1` may run
+from any branch, so a build can be tested before it reaches `main`. It is pushed
+with its own tag only, so `latest` stays on the last full release.
 
 One-time setup, in the repository's Settings, under Secrets and variables → Actions:
 

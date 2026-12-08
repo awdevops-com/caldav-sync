@@ -22,7 +22,7 @@ trademarks of their respective owners.
 - Both files are gitignored, so your passwords, calendar IDs and monitoring URL
   are never committed. The repository holds `config/example.credentials.yaml`
   and `config/example.config.yaml` instead: the same layout with placeholder
-  values. You copy them and fill in your own (Setup, step 2).
+  values. You copy them and fill in your own (Setup, step 4).
 - Fastmail and iCloud each issue **app-specific passwords** for CalDAV. They
   don't expire on a timer, so nothing needs re-authorising. They're revoked
   only when you revoke them, or (for iCloud) when your Apple ID password changes.
@@ -36,12 +36,34 @@ trademarks of their respective owners.
 
 ## Setup
 
-1. **Create the app passwords**
+1. **Get the project files.** Clone the repository, or download it as a ZIP from
+   GitHub, and open the folder:
+   ```sh
+   git clone https://github.com/awdevopscom/caldav-sync.git
+   cd caldav-sync
+   ```
+
+2. **Get the image.** Most people should use the published image:
+   - **From Docker Hub (recommended):** the image is
+     [`awdevopscom/caldav-sync`](https://hub.docker.com/r/awdevopscom/caldav-sync).
+     Tell Compose to use the Hub file, then download the image:
+     ```sh
+     echo "COMPOSE_FILE=docker-compose.hub.yml" > .env
+     docker compose pull
+     ```
+     The `.env` file is read by every `docker compose` command in this folder, so
+     the rest of this guide needs no extra flags. To update later, run
+     `docker compose pull` and then `docker compose up -d`.
+   - **Build from source (for developers):** skip the `.env` file and run
+     `docker compose build`. The `unit-tests` service in `docker-compose.yml`
+     builds the same way.
+
+3. **Create the app passwords**
    - Fastmail: Settings → Privacy & Security → Integrations → *New app password*, with CalDAV access.
    - iCloud: appleid.apple.com → Sign-In and Security → App-Specific Passwords.
      (Menu labels move occasionally, so search the provider's help if they've changed.)
 
-2. **Copy the two example files** and fill in your credentials:
+4. **Copy the two example files** and fill in your credentials:
    ```sh
    cp config/example.config.yaml config/config.yaml
    cp config/example.credentials.yaml config/credentials.yaml
@@ -59,7 +81,7 @@ trademarks of their respective owners.
    ```
    Keep each password in single quotes, as above. Without quotes, YAML can read
    a password made only of digits as a number and reject it. Leave
-   `config/config.yaml` as it is for now: its calendar IDs come in step 5. The
+   `config/config.yaml` as it is for now: its calendar IDs come in step 6. The
    container refuses to start while either file still has a `REPLACE-` value.
    Docker creates the `logs/` and `backups/` folders on first start, but not
    these two files.
@@ -68,12 +90,7 @@ trademarks of their respective owners.
    Either run `sudo chown 10001 config/credentials.yaml` and keep `600`, or use
    `chmod 644`. On macOS with Docker Desktop, `600` works as shown.
 
-3. **Build the image:**
-   ```sh
-   docker compose build
-   ```
-
-4. **Find the calendar IDs.** Run the lister once for each account:
+5. **Find the calendar IDs.** Run the lister once for each account:
    ```sh
    docker compose run --rm sync list-calendars fastmail
    docker compose run --rm sync list-calendars icloud
@@ -83,7 +100,7 @@ trademarks of their respective owners.
    appears if it exists on that account, so create any missing iCloud calendars
    in the Calendar app first. The lister works even before the IDs are filled in.
 
-5. **Map the calendars** in `config/config.yaml`. Add one entry for each pair:
+6. **Map the calendars** in `config/config.yaml`. Add one entry for each pair:
    ```yaml
    calendars:
      - name: work
@@ -100,9 +117,9 @@ trademarks of their respective owners.
    sync state. Renaming a pair later makes the next sync treat it as a new pair
    and compare both calendars from scratch.
 
-6. **Optional: set up alerts** (see [Monitoring](#monitoring)).
+7. **Optional: set up alerts** (see [Monitoring](#monitoring)).
 
-7. **Start it:**
+8. **Start it:**
    ```sh
    docker compose up -d
    docker compose logs -f sync

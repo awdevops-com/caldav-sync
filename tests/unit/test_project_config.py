@@ -185,7 +185,8 @@ class ComposeAndDockerfileTests(unittest.TestCase):
 
     def test_container_runs_as_an_unprivileged_fixed_uid(self):
         dockerfile = read("Dockerfile")
-        self.assertIn("--uid 10001", dockerfile)
+        # Alpine's adduser takes -u, Debian's useradd takes --uid. Either way the uid is fixed.
+        self.assertRegex(dockerfile, r"(--uid|-u) 10001 ")
         self.assertIn("USER caldav", dockerfile)
 
     def test_base_image_is_pinned_by_digest(self):
@@ -271,6 +272,10 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertRegex(release, r'if \[\[ "\$VERSION" != \*-\* \]\]; then\s+echo "::error::Tag v\$VERSION already exists')
         self.assertIn('git tag -f -a "v$VERSION"', release)
         self.assertIn('git push --force origin "refs/tags/v$VERSION"', release)
+
+    def test_only_final_releases_are_limited_to_main(self):
+        release = read(".github/workflows/release.yml")
+        self.assertIn('if [ "$BRANCH" != "main" ] && [[ "$VERSION" != *-* ]]', release)
 
     def test_prereleases_do_not_move_latest(self):
         self.assertIn('if [[ "$VERSION" != *-* ]]', read(".github/workflows/release.yml"))

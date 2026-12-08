@@ -1,7 +1,8 @@
-# python:3.12-slim, pinned by digest so a rebuild always starts from the same
-# image. To update it: docker pull python:3.12-slim, then copy the new digest
-# from `docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}'`.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+# python:3.12-alpine, pinned by digest so a rebuild always starts from the same
+# image. Alpine has about half the packages of the Debian slim image, so there
+# is less to patch. To update it: docker pull python:3.12-alpine, then copy the
+# new digest from `docker image inspect python:3.12-alpine --format '{{index .RepoDigests 0}}'`.
+FROM python:3.12-alpine@sha256:f78d4aeebc7903c6a445e7480e2d765dc0f67e6d235564e66f1f556172e60612
 
 # Every package, including vdirsyncer's own dependencies, is pinned with hashes
 # in requirements.txt, so a rebuild never silently changes sync behaviour.
@@ -11,7 +12,7 @@ RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt && rm /
 
 # Unprivileged user (not "sync": that name already exists in Debian).
 # /data is a named volume and inherits this ownership.
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin caldav \
+RUN adduser -D -u 10001 -H -s /sbin/nologin caldav \
  && mkdir -p /app /config /data /logs /backups \
  && chown caldav:caldav /data /logs /backups
 

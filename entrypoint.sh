@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 # Container entrypoint.
 #   list-calendars ...   run the calendar lister (see README)
 #   clear-calendar ...   delete every event in one calendar (see README)

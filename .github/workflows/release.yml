@@ -30,8 +30,10 @@ jobs:
             echo "::error::'$VERSION' is not a version like 1.2.0 or 1.2.0-rc.1"
             exit 1
           fi
-          if [ "$BRANCH" != "main" ]; then
-            echo "::error::Release from main, not from '$BRANCH'"
+          # Final releases come from main only. A prerelease (1.2.0-rc.1) may come
+          # from any branch, so a build can be tested before it reaches main.
+          if [ "$BRANCH" != "main" ] && [[ "$VERSION" != *-* ]]; then
+            echo "::error::Final releases come from main, not from '$BRANCH'"
             exit 1
           fi
           if [ -z "$IMAGE" ]; then
